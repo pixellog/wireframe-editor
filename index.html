@@ -1,0 +1,590 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>와이어프레임 편집기</title>
+<style>
+  :root {
+    --bg: #f3f4f6; --panel: #ffffff; --line: #e3e5e8; --text: #1f2328; --muted: #6b7280;
+    --accent: #2f6db0; --accent-weak: #e8f0fa; --danger: #c2410c;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    display: grid; grid-template-columns: 250px 1fr 290px; height: 100vh; overflow: hidden;
+  }
+  aside { background: var(--panel); border-color: var(--line); border-style: solid; border-width: 0; overflow-y: auto; padding: 14px; }
+  aside.left { border-right-width: 1px; }
+  aside.right { border-left-width: 1px; }
+  h1 { font-size: 15px; margin: 0 0 12px; }
+  h2 { font-size: 11px; letter-spacing: .06em; color: var(--muted); text-transform: uppercase; margin: 18px 0 8px; }
+  h2:first-of-type { margin-top: 4px; }
+  label.row { display: grid; grid-template-columns: 74px 1fr; align-items: center; gap: 8px; margin: 6px 0; }
+  label.check { display: flex; align-items: center; gap: 6px; margin: 6px 0; }
+  select, input[type=number], input[type=text] {
+    width: 100%; padding: 5px 7px; border: 1px solid var(--line); border-radius: 6px; font: inherit; background: #fff;
+  }
+  button {
+    font: inherit; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--line); background: #fff; cursor: pointer;
+  }
+  button:hover { border-color: #c5c9cf; background: #fafafa; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { filter: brightness(1.08); background: var(--accent); }
+  button.danger { color: var(--danger); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .shape-btns button { padding: 6px 4px; font-size: 12px; }
+  #list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 8px; max-height: 220px; overflow-y: auto; }
+  #list li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; cursor: pointer; border-bottom: 1px solid var(--line); }
+  #list li:last-child { border-bottom: 0; }
+  #list li.sel { background: var(--accent-weak); }
+  #list .sw { width: 12px; height: 12px; border-radius: 3px; flex: none; }
+  #list .meta { color: var(--muted); margin-left: auto; font-size: 11px; }
+  main { position: relative; display: flex; align-items: center; justify-content: center; padding: 24px; min-width: 0; min-height: 0; }
+  #stageWrap { position: relative; max-width: 100%; max-height: 100%; box-shadow: 0 2px 14px rgba(0,0,0,.12); }
+  #stage { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; }
+  .checker { background-color: #fff; background-image:
+      linear-gradient(45deg, #e9e9e9 25%, transparent 25%), linear-gradient(-45deg, #e9e9e9 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, #e9e9e9 75%), linear-gradient(-45deg, transparent 75%, #e9e9e9 75%);
+    background-size: 20px 20px; background-position: 0 0, 0 10px, 10px -10px, -10px 0; }
+  .hint { position: absolute; bottom: 6px; left: 0; right: 0; text-align: center; color: var(--muted); font-size: 12px; pointer-events: none; }
+  .prop { display: grid; grid-template-columns: 54px 1fr 64px; gap: 8px; align-items: center; margin: 7px 0; }
+  .prop input[type=range] { width: 100%; }
+  .prop input[type=number] { padding: 4px 5px; }
+  .empty { color: var(--muted); padding: 10px 0; }
+  .muted { color: var(--muted); font-size: 12px; }
+  hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
+  .hit { fill: transparent; cursor: move; }
+  .hit.rotating { cursor: grab; }
+</style>
+</head>
+<body>
+<aside class="left">
+  <h1>와이어프레임 편집기</h1>
+
+  <h2>용지</h2>
+  <label class="row">크기
+    <select id="paper">
+      <option value="a4p">A4 세로 (2480×3508)</option>
+      <option value="a4l">A4 가로 (3508×2480)</option>
+      <option value="wide">16:9 (3840×2160)</option>
+    </select>
+  </label>
+  <label class="row">미리보기
+    <select id="previewBg">
+      <option value="white">흰 바탕</option>
+      <option value="checker">투명 (체크무늬)</option>
+      <option value="black">검정 바탕</option>
+    </select>
+  </label>
+  <label class="check"><input type="checkbox" id="guide" checked> 가운데 비움 영역 표시</label>
+  <label class="check"><input type="checkbox" id="glow"> 빛 번짐 (어두운 배경용)</label>
+
+  <h2>선 진하기 <span class="muted">(모든 도형)</span></h2>
+  <div class="prop"><span>진하기</span><input type="range" id="ink" min="0" max="100" step="1" value="0"><input type="number" id="inkNum" min="0" max="100" step="1" value="0"></div>
+  <p class="muted" style="margin:2px 0 0">올리면 색이 짙어지고 덜 투명해집니다. 0 = 원래 색.</p>
+
+  <h2>도형 추가</h2>
+  <div class="grid3 shape-btns" id="addBtns"></div>
+
+  <h2>도형 목록 <span class="muted">(위 = 앞)</span></h2>
+  <ul id="list"></ul>
+
+  <h2>프리셋 · 파일</h2>
+  <label class="row">불러오기
+    <select id="presetSel"><option value="">— 기존 변형 선택 —</option></select>
+  </label>
+  <div class="grid2">
+    <button id="randomBtn" title="큰 도형 1 + 작은 도형 3~4, 가운데 비움">랜덤 배치</button>
+    <button id="clearBtn" class="danger">모두 지우기</button>
+    <button id="saveJson">JSON 저장</button>
+    <button id="loadJsonBtn">JSON 열기</button>
+  </div>
+  <input type="file" id="loadJson" accept=".json,application/json" hidden>
+
+  <h2>내보내기</h2>
+  <label class="check"><input type="checkbox" id="exportBg"> 배경색 포함 (끄면 투명)</label>
+  <label class="row">배경색 <input type="text" id="exportBgColor" value="#FFFFFF"></label>
+  <label class="row">파일 이름 <input type="text" id="fileName" value="wireframe"></label>
+  <div class="grid2">
+    <button class="primary" id="exportPng">PNG 저장</button>
+    <button id="exportSvg">SVG 저장</button>
+  </div>
+  <p class="muted" id="exportInfo"></p>
+</aside>
+
+<main>
+  <div id="stageWrap"><svg id="stage" xmlns="http://www.w3.org/2000/svg"></svg></div>
+  <div class="hint">드래그 = 이동 · Shift+드래그 = 3D 회전 · 휠 = 크기 · ⌫ 삭제 · ⌘D 복제 · ⌘Z 되돌리기 · 방향키 = 미세 이동</div>
+</main>
+
+<aside class="right">
+  <h2>선택한 도형</h2>
+  <div id="props"></div>
+</aside>
+
+<script src="presets.js" onerror="window.PRESETS = window.PRESETS || []"></script>
+<script>
+"use strict";
+// ------------------------------------------------------------------ 도형 (Python make_wireframes.py 와 같은 수식)
+const TAU = Math.PI * 2;
+function circle(r, z, n = 48, axis = "z") {
+  const pts = [];
+  for (let i = 0; i <= n; i++) {
+    const a = TAU * i / n, x = r * Math.cos(a), y = r * Math.sin(a);
+    pts.push(axis === "z" ? [x, y, z] : [x, z, y]);
+  }
+  return pts;
+}
+function sphere(nlat = 12, nlon = 18, sx = 1, sy = 1, sz = 1) {
+  const L = [];
+  for (let i = 1; i < nlat; i++) {
+    const phi = Math.PI * i / nlat;
+    L.push(circle(Math.sin(phi), Math.cos(phi), 64, "y").map(([x, y, z]) => [x * sx, y * sy, z * sz]));
+  }
+  for (let j = 0; j < nlon; j++) {
+    const th = TAU * j / nlon, line = [];
+    for (let i = 0; i <= 40; i++) {
+      const phi = Math.PI * i / 40;
+      line.push([Math.sin(phi) * Math.cos(th) * sx, Math.cos(phi) * sy, Math.sin(phi) * Math.sin(th) * sz]);
+    }
+    L.push(line);
+  }
+  return L;
+}
+function torus(nu = 30, R = 0.72, r = 0.3) {
+  const nv = Math.max(4, Math.round(nu * 0.4)), L = [];
+  const P = (u, v) => [(R + r * Math.cos(v)) * Math.cos(u), r * Math.sin(v), (R + r * Math.cos(v)) * Math.sin(u)];
+  for (let i = 0; i < nu; i++) { const u = TAU * i / nu, l = []; for (let k = 0; k <= 32; k++) l.push(P(u, TAU * k / 32)); L.push(l); }
+  for (let j = 0; j < nv; j++) { const v = TAU * j / nv, l = []; for (let k = 0; k <= 64; k++) l.push(P(TAU * k / 64, v)); L.push(l); }
+  return L;
+}
+function cubeGrid(n = 7, s = 0.72) {
+  const L = [], ticks = [];
+  for (let k = 0; k <= n; k++) ticks.push(-s + 2 * s * k / n);
+  for (let axis = 0; axis < 3; axis++) {
+    const others = [0, 1, 2].filter(k => k !== axis);
+    for (const sign of [-s, s]) for (const t of ticks) for (let dir = 0; dir < 2; dir++) {
+      const a = [-s, s], b = [t, t], [p, q] = dir ? [a, b] : [b, a], seg = [];
+      for (let m = 0; m < 2; m++) { const pt = [0, 0, 0]; pt[axis] = sign; pt[others[0]] = p[m]; pt[others[1]] = q[m]; seg.push(pt); }
+      L.push(seg);
+    }
+  }
+  return L;
+}
+const norm = (v, r = 1) => { const l = Math.hypot(...v); return v.map(c => c / l * r); };
+function faceted(n = 4) {
+  return cubeGrid(n, 1).map(([a, b]) => {
+    const pts = [];
+    for (let k = 0; k <= 4; k++) pts.push(norm(a.map((c, i) => c + (b[i] - c) * k / 4), 0.85));
+    return pts;
+  });
+}
+function cylinder(n = 28, h = 0.85, r = 0.6) {
+  const L = [circle(r, -h, 64, "y"), circle(r, h, 64, "y"), circle(r, 0, 64, "y")];
+  for (let i = 0; i < n; i++) {
+    const a = TAU * i / n, x = r * Math.cos(a), z = r * Math.sin(a);
+    L.push([[x, -h, z], [x, h, z]], [[0, h, 0], [x, h, z]]);
+  }
+  return L;
+}
+function cone(n = 36, h = 0.95, r = 0.7) {
+  const L = [circle(r, -h * 0.6, 64, "y")];
+  for (let i = 0; i < n; i++) { const a = TAU * i / n; L.push([[0, h, 0], [r * Math.cos(a), -h * 0.6, r * Math.sin(a)]]); }
+  return L;
+}
+function facesToLines(V, F) {
+  const es = new Set(), L = [];
+  for (const f of F) for (let i = 0; i < f.length; i++) {
+    const a = f[i], b = f[(i + 1) % f.length], k = Math.min(a, b) + "_" + Math.max(a, b);
+    if (!es.has(k)) { es.add(k); L.push([V[a], V[b]]); }
+  }
+  return L;
+}
+function icosaBase() {
+  const t = (1 + Math.sqrt(5)) / 2;
+  const V = [[-1,t,0],[1,t,0],[-1,-t,0],[1,-t,0],[0,-1,t],[0,1,t],[0,-1,-t],[0,1,-t],[t,0,-1],[t,0,1],[-t,0,-1],[-t,0,1]].map(p => norm(p, 0.85));
+  const F = [[0,11,5],[0,5,1],[0,1,7],[0,7,10],[0,10,11],[1,5,9],[5,11,4],[11,10,2],[10,7,6],[7,1,8],[3,9,4],[3,4,2],[3,2,6],[3,6,8],[3,8,9],[4,9,5],[2,4,11],[6,2,10],[8,6,7],[9,8,1]];
+  return [V, F];
+}
+function geodesic(level = 1) {
+  let [V, F] = icosaBase(); V = V.slice();
+  for (let l = 0; l < level; l++) {
+    const cache = new Map(), NF = [];
+    const mid = (a, b) => {
+      const k = Math.min(a, b) + "_" + Math.max(a, b);
+      if (!cache.has(k)) { V.push(norm(V[a].map((c, i) => (c + V[b][i]) / 2), 0.85)); cache.set(k, V.length - 1); }
+      return cache.get(k);
+    };
+    for (const [a, b, c] of F) { const ab = mid(a, b), bc = mid(b, c), ca = mid(c, a); NF.push([a, ab, ca], [b, bc, ab], [c, ca, bc], [ab, bc, ca]); }
+    F = NF;
+  }
+  return facesToLines(V, F);
+}
+function octa() {
+  const V = [[0.9,0,0],[-0.9,0,0],[0,0.9,0],[0,-0.9,0],[0,0,0.9],[0,0,-0.9]];
+  return facesToLines(V, [[0,2,4],[4,2,1],[1,2,5],[5,2,0],[0,3,4],[4,3,1],[1,3,5],[5,3,0]]);
+}
+function star4() {
+  const tips = [0, 0.5, 1, 1.5].map(k => [1.05 * Math.cos(k * Math.PI), 1.05 * Math.sin(k * Math.PI), 0]);
+  const inner = [0.25, 0.75, 1.25, 1.75].map(k => [0.3 * Math.cos(k * Math.PI), 0.3 * Math.sin(k * Math.PI), 0]);
+  const poles = [[0, 0, 0.32], [0, 0, -0.32]], L = [];
+  tips.forEach((t, i) => { poles.forEach(p => L.push([t, p])); L.push([t, inner[i]], [t, inner[(i + 3) % 4]]); });
+  inner.forEach(q => poles.forEach(p => L.push([q, p])));
+  return L;
+}
+
+// type: [이름, 기본 detail, detail 이름, min, max, 생성함수]
+const SHAPES = {
+  sphere:   ["구",          14, "격자 수", 4, 30, d => sphere(d, Math.round(d * 1.5))],
+  faceted:  ["각진 공",      4, "분할",    2, 8,  d => faceted(d)],
+  torus:    ["도넛",        30, "격자 수", 8, 60, d => torus(d)],
+  icosa:    ["정이십면체",   0, null,      0, 0,  () => facesToLines(...icosaBase())],
+  octa:     ["정팔면체",     0, null,      0, 0,  () => octa()],
+  geodesic: ["다면체 구",    1, "분할 단계", 0, 3, d => geodesic(d)],
+  capsule:  ["캡슐",        10, "격자 수", 4, 24, d => sphere(d, Math.round(d * 1.6), 0.42, 1, 0.42)],
+  cube:     ["격자 큐브",    7, "칸 수",   1, 16, d => cubeGrid(d)],
+  star:     ["4각 별",       0, null,      0, 0,  () => star4()],
+  cone:     ["원뿔",        36, "선 수",   6, 80, d => cone(d)],
+  cylinder: ["원통",        28, "선 수",   6, 60, d => cylinder(d)],
+};
+const geomCache = new Map();
+function geometry(type, detail) {
+  const k = type + ":" + detail;
+  if (!geomCache.has(k)) geomCache.set(k, SHAPES[type][5](detail));
+  return geomCache.get(k);
+}
+
+// ------------------------------------------------------------------ 투영 (회전 순서 X → Y → Z, 원근 3.2)
+const D2R = Math.PI / 180;
+function projectPath(it) {
+  const rx = it.rx * D2R, ry = it.ry * D2R, rz = it.rz * D2R, persp = 3.2;
+  const cX = Math.cos(rx), sX = Math.sin(rx), cY = Math.cos(ry), sY = Math.sin(ry), cZ = Math.cos(rz), sZ = Math.sin(rz);
+  let d = "";
+  for (const line of geometry(it.type, it.detail)) {
+    line.forEach(([x, y, z], i) => {
+      let y1 = y * cX - z * sX, z1 = y * sX + z * cX;
+      let x2 = x * cY + z1 * sY, z2 = -x * sY + z1 * cY;
+      let x3 = x2 * cZ - y1 * sZ, y3 = x2 * sZ + y1 * cZ;
+      const k = persp / (persp + z2);
+      d += (i ? "L" : "M") + (it.x + x3 * it.size * k).toFixed(1) + "," + (it.y - y3 * it.size * k).toFixed(1);
+    });
+  }
+  return d;
+}
+
+// ------------------------------------------------------------------ 상태
+const PAPERS = {
+  a4p:  { w: 1240, h: 1754, clear: [170, 300, 1070, 1330] },
+  a4l:  { w: 1754, h: 1240, clear: [330, 170, 1424, 1070] },
+  wide: { w: 1920, h: 1080, clear: [430, 250, 1490, 830] },
+};
+const EXPORT_SCALE = 2;
+let state = { paper: "a4p", items: [] };
+let sel = -1;
+const $ = id => document.getElementById(id);
+const stage = $("stage");
+
+const undoStack = [], redoStack = [];
+function snapshot() { return JSON.stringify(state); }
+function commit() {
+  undoStack.push(lastSaved); if (undoStack.length > 200) undoStack.shift();
+  redoStack.length = 0; lastSaved = snapshot(); persist();
+}
+let lastSaved = snapshot();
+function undo() { if (!undoStack.length) return; redoStack.push(snapshot()); state = JSON.parse(undoStack.pop()); lastSaved = snapshot(); sel = Math.min(sel, state.items.length - 1); syncAll(); persist(); }
+function redo() { if (!redoStack.length) return; undoStack.push(snapshot()); state = JSON.parse(redoStack.pop()); lastSaved = snapshot(); syncAll(); persist(); }
+function persist() { try { localStorage.setItem("wireframe-editor", snapshot()); } catch (e) {} }
+
+// ------------------------------------------------------------------ 그리기
+// 선 진하기(0~100): 색을 검정 쪽으로 최대 55% 섞고, 투명도를 1 쪽으로 끌어올린다
+function inked(hex, opacity) {
+  const t = (state.ink || 0) / 100;
+  if (!t) return [hex, opacity];
+  const n = parseInt(hex.slice(1), 16), k = 1 - 0.55 * t;
+  const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(v => Math.round(v * k).toString(16).padStart(2, "0")).join("");
+  return ["#" + c.toUpperCase(), +(opacity + (1 - opacity) * t).toFixed(3)];
+}
+function svgMarkup({ forExport = false, withBg = false, bgColor = "#FFFFFF" } = {}) {
+  const P = PAPERS[state.paper], glow = $("glow").checked;
+  let s = "";
+  if (glow) s += '<defs><filter id="glow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>';
+  if (withBg) s += `<rect width="${P.w}" height="${P.h}" fill="${bgColor}"/>`;
+  else if (!forExport) {
+    const pv = $("previewBg").value;
+    if (pv === "white") s += `<rect width="${P.w}" height="${P.h}" fill="#fff"/>`;
+    if (pv === "black") s += `<rect width="${P.w}" height="${P.h}" fill="#05070B"/>`;
+  }
+  if (!forExport && $("guide").checked) {
+    const [x0, y0, x1, y1] = P.clear;
+    s += `<rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" fill="rgba(47,109,176,.04)" stroke="#2f6db0" stroke-opacity=".35" stroke-dasharray="10 8" stroke-width="1.5"/>`;
+  }
+  s += `<g fill="none" stroke-linejoin="round" stroke-linecap="round"${glow ? ' filter="url(#glow)"' : ""}>`;
+  state.items.forEach(it => {
+    const [color, op] = inked(it.color, it.opacity);
+    s += `<path d="${projectPath(it)}" stroke="${color}" stroke-opacity="${op}" stroke-width="${it.stroke}"/>`;
+  });
+  s += "</g>";
+  if (!forExport) {
+    state.items.forEach((it, i) => { s += `<circle class="hit" data-i="${i}" cx="${it.x}" cy="${it.y}" r="${Math.max(it.size, 20)}"/>`; });
+    if (sel >= 0 && state.items[sel]) {
+      const it = state.items[sel];
+      s += `<circle cx="${it.x}" cy="${it.y}" r="${it.size * 1.12}" fill="none" stroke="#2f6db0" stroke-width="2" stroke-dasharray="8 6" pointer-events="none"/>`;
+      s += `<circle cx="${it.x}" cy="${it.y}" r="4" fill="#2f6db0" pointer-events="none"/>`;
+    }
+  }
+  return s;
+}
+function render() {
+  const P = PAPERS[state.paper];
+  stage.setAttribute("viewBox", `0 0 ${P.w} ${P.h}`);
+  stage.innerHTML = svgMarkup();
+  fitStage();
+}
+function fitStage() {
+  const P = PAPERS[state.paper], main = document.querySelector("main");
+  const aw = main.clientWidth - 48, ah = main.clientHeight - 60, k = Math.min(aw / P.w, ah / P.h);
+  const wrap = $("stageWrap");
+  wrap.style.width = Math.floor(P.w * k) + "px"; wrap.style.height = Math.floor(P.h * k) + "px";
+  wrap.classList.toggle("checker", $("previewBg").value === "checker");
+}
+window.addEventListener("resize", fitStage);
+
+// ------------------------------------------------------------------ 목록 · 속성 패널
+function renderList() {
+  const ul = $("list"); ul.innerHTML = "";
+  if (!state.items.length) { ul.innerHTML = '<li class="empty">도형이 없습니다. 위에서 추가하세요.</li>'; return; }
+  for (let i = state.items.length - 1; i >= 0; i--) {
+    const it = state.items[i], li = document.createElement("li");
+    li.className = i === sel ? "sel" : "";
+    li.innerHTML = `<span class="sw" style="background:${it.color}"></span>${SHAPES[it.type][0]}<span class="meta">${Math.round(it.size)}</span>`;
+    li.onclick = () => select(i);
+    ul.appendChild(li);
+  }
+}
+const PROPS = [
+  ["x", "X 위치", 0, null, 1], ["y", "Y 위치", 0, null, 1], ["size", "크기", 10, 900, 1],
+  ["rx", "X 회전", -180, 180, 1], ["ry", "Y 회전", -180, 180, 1], ["rz", "Z 회전", -180, 180, 1],
+  ["opacity", "투명도", 0.05, 1, 0.01], ["stroke", "선 굵기", 0.3, 5, 0.05],
+];
+function renderProps() {
+  const box = $("props");
+  if (sel < 0 || !state.items[sel]) { box.innerHTML = '<p class="empty">캔버스에서 도형을 클릭하거나<br>왼쪽에서 추가하세요.</p>'; return; }
+  const it = state.items[sel], P = PAPERS[state.paper], S = SHAPES[it.type];
+  let h = `<label class="row">종류<select id="p_type">${Object.entries(SHAPES).map(([k, v]) => `<option value="${k}"${k === it.type ? " selected" : ""}>${v[0]}</option>`).join("")}</select></label>`;
+  h += `<label class="row">색<input type="color" id="p_color" value="${it.color}" style="width:100%;height:30px;border:1px solid var(--line);border-radius:6px;padding:2px"></label>`;
+  for (const [k, label, min, max, step] of PROPS) {
+    const mx = max ?? (k === "x" ? P.w : P.h);
+    h += `<div class="prop"><span>${label}</span><input type="range" data-k="${k}" min="${min}" max="${mx}" step="${step}" value="${it[k]}"><input type="number" data-k="${k}" step="${step}" value="${+(+it[k]).toFixed(2)}"></div>`;
+  }
+  if (S[2]) h += `<div class="prop"><span>${S[2]}</span><input type="range" data-k="detail" min="${S[3]}" max="${S[4]}" step="1" value="${it.detail}"><input type="number" data-k="detail" min="${S[3]}" max="${S[4]}" step="1" value="${it.detail}"></div>`;
+  h += `<div class="grid3" style="margin-top:10px"><button id="p_reset">회전 0</button><button id="p_dup">복제</button><button id="p_del" class="danger">삭제</button></div>`;
+  h += `<div class="grid2" style="margin-top:6px"><button id="p_front">맨 앞으로</button><button id="p_back">맨 뒤로</button></div>`;
+  h += `<hr><p class="muted">숫자 칸에 직접 입력해도 됩니다. 회전은 도(°) 단위입니다.</p>`;
+  box.innerHTML = h;
+
+  box.querySelectorAll("input[data-k]").forEach(inp => {
+    inp.addEventListener("input", () => {
+      const k = inp.dataset.k; let v = parseFloat(inp.value); if (isNaN(v)) return;
+      if (k === "detail") v = Math.round(v);
+      it[k] = v;
+      box.querySelectorAll(`input[data-k="${k}"]`).forEach(o => { if (o !== inp) o.value = v; });
+      render(); if (k === "size") renderList();
+    });
+    inp.addEventListener("change", commit);
+  });
+  $("p_type").onchange = e => { it.type = e.target.value; it.detail = SHAPES[it.type][1]; syncAll(); commit(); };
+  $("p_color").oninput = e => { it.color = e.target.value.toUpperCase(); render(); renderList(); };
+  $("p_color").onchange = commit;
+  $("p_reset").onclick = () => { it.rx = it.ry = it.rz = 0; syncAll(); commit(); };
+  $("p_dup").onclick = duplicate;
+  $("p_del").onclick = removeSel;
+  $("p_front").onclick = () => { state.items.push(state.items.splice(sel, 1)[0]); sel = state.items.length - 1; syncAll(); commit(); };
+  $("p_back").onclick = () => { state.items.unshift(state.items.splice(sel, 1)[0]); sel = 0; syncAll(); commit(); };
+}
+function syncAll() { $("paper").value = state.paper; $("ink").value = $("inkNum").value = state.ink || 0; render(); renderList(); renderProps(); updateExportInfo(); }
+function select(i) { sel = i; render(); renderList(); renderProps(); }
+
+// ------------------------------------------------------------------ 편집 동작
+const BLUE = "#3B6FB0", GOLD = "#B8892C";
+function addShape(type) {
+  const P = PAPERS[state.paper];
+  state.items.push({ type, detail: SHAPES[type][1], x: P.w / 2, y: P.h / 2, size: Math.round(Math.min(P.w, P.h) * 0.12),
+    rx: 25, ry: 35, rz: 0, color: BLUE, opacity: 0.8, stroke: 1.25 });
+  sel = state.items.length - 1; syncAll(); commit();
+}
+function duplicate() {
+  if (sel < 0) return;
+  const c = { ...state.items[sel], x: state.items[sel].x + 40, y: state.items[sel].y + 40 };
+  state.items.push(c); sel = state.items.length - 1; syncAll(); commit();
+}
+function removeSel() {
+  if (sel < 0) return;
+  state.items.splice(sel, 1); sel = Math.min(sel, state.items.length - 1); syncAll(); commit();
+}
+
+// 랜덤 배치 — A4 변형과 같은 규칙: 큰 도형 1 (모서리) + 작은 도형 3~4, 가운데 비움
+function hls(h, l, s) {
+  const f = n => { const k = (n + h * 12) % 12, a = s * Math.min(l, 1 - l); return l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); };
+  return "#" + [f(0), f(8), f(4)].map(v => Math.round(v * 255).toString(16).padStart(2, "0")).join("").toUpperCase();
+}
+function randomLayout() {
+  const P = PAPERS[state.paper], [x0, y0, x1, y1] = P.clear, R = (a, b) => a + Math.random() * (b - a);
+  const bh = 0.6 + R(-0.05, 0.04), gh = 0.11 + R(-0.025, 0.02);
+  const blue = () => hls(bh + R(-0.015, 0.015), R(0.40, 0.52), R(0.40, 0.60));
+  const gold = () => hls(gh, R(0.38, 0.46), R(0.55, 0.72));
+  const rot = () => ({ rx: R(-90, 90), ry: R(-90, 90), rz: R(-54, 54) });
+  const items = [], placed = [], base = Math.min(P.w, P.h);
+  const corner = [[1, 1], [0, 1], [1, 0], [0, 0]][[0, 0, 0, 0, 1, 1, 1, 2, 2, 3][Math.floor(Math.random() * 10)]];
+  const size = R(0.27, 0.34) * base;
+  const cx = corner[0] ? P.w - R(0.1, 0.19) * base : R(0.1, 0.19) * base;
+  const cy = corner[1] ? P.h - R(0.12, 0.22) * base : R(0.12, 0.22) * base;
+  const hero = ["sphere", "sphere", "geodesic", "torus"][Math.floor(Math.random() * 4)];
+  items.push({ type: hero, detail: hero === "sphere" ? 16 : SHAPES[hero][1], x: cx, y: cy, size, ...rot(), color: blue(), opacity: +R(0.5, 0.62).toFixed(2), stroke: 1.25 });
+  placed.push([cx, cy, size * 0.95]);
+  const nSmall = 3 + Math.floor(Math.random() * 2), nGold = 1 + Math.floor(Math.random() * 2);
+  const small = ["cone", "icosa", "capsule", "torus", "sphere", "octa", "geodesic", "star", "cylinder"];
+  for (let t = 0; t < 5000 && items.length < nSmall + 1; t++) {
+    const s = R(0.045, 0.1) * base, r = s * 1.05, x = R(r * 0.8, P.w - r * 0.8), y = R(r * 0.8, P.h - r * 0.8);
+    const nx = Math.min(Math.max(x, x0), x1), ny = Math.min(Math.max(y, y0), y1);
+    if ((x - nx) ** 2 + (y - ny) ** 2 < (r * 1.05) ** 2) continue;
+    if (placed.some(([px, py, pr]) => (x - px) ** 2 + (y - py) ** 2 < (r + pr + 60) ** 2)) continue;
+    const type = small[Math.floor(Math.random() * small.length)];
+    items.push({ type, detail: type === "sphere" ? 12 : SHAPES[type][1], x, y, size: s, ...rot(),
+      color: items.length <= nGold ? gold() : blue(), opacity: +R(0.65, 0.85).toFixed(2), stroke: 1.25 });
+    placed.push([x, y, r]);
+  }
+  items.forEach(it => ["x", "y", "size", "rx", "ry", "rz"].forEach(k => it[k] = Math.round(it[k] * 10) / 10));
+  state.items = items; sel = 0; syncAll(); commit();
+}
+
+// ------------------------------------------------------------------ 캔버스 마우스
+function toSvg(e) {
+  const pt = stage.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+  return pt.matrixTransform(stage.getScreenCTM().inverse());
+}
+let drag = null;
+stage.addEventListener("pointerdown", e => {
+  const hit = e.target.closest(".hit");
+  if (!hit) { select(-1); return; }
+  const i = +hit.dataset.i; if (i !== sel) select(i);
+  const p = toSvg(e), it = state.items[sel];
+  drag = { mode: e.shiftKey ? "rotate" : "move", sx: p.x, sy: p.y, ox: it.x, oy: it.y, orx: it.rx, ory: it.ry, moved: false };
+  stage.setPointerCapture(e.pointerId);
+});
+stage.addEventListener("pointermove", e => {
+  if (!drag) return;
+  const p = toSvg(e), it = state.items[sel], dx = p.x - drag.sx, dy = p.y - drag.sy;
+  drag.moved = true;
+  if (drag.mode === "move") { it.x = Math.round(drag.ox + dx); it.y = Math.round(drag.oy + dy); }
+  else { it.ry = wrapDeg(drag.ory + dx * 0.35); it.rx = wrapDeg(drag.orx + dy * 0.35); }
+  render(); renderPropsValues();
+});
+stage.addEventListener("pointerup", () => { if (drag && drag.moved) commit(); drag = null; });
+const wrapDeg = v => Math.round((((v + 180) % 360 + 360) % 360 - 180) * 10) / 10;
+let wheelTimer = null;
+stage.addEventListener("wheel", e => {
+  if (sel < 0) return;
+  e.preventDefault();
+  const it = state.items[sel];
+  it.size = Math.max(10, Math.min(900, Math.round(it.size * Math.exp(-e.deltaY * 0.0015))));
+  render(); renderPropsValues(); renderList();
+  clearTimeout(wheelTimer); wheelTimer = setTimeout(commit, 300);
+}, { passive: false });
+function renderPropsValues() {
+  if (sel < 0) return;
+  const it = state.items[sel];
+  document.querySelectorAll("#props input[data-k]").forEach(inp => {
+    if (document.activeElement !== inp) inp.value = inp.type === "number" ? +(+it[inp.dataset.k]).toFixed(2) : it[inp.dataset.k];
+  });
+}
+document.addEventListener("keydown", e => {
+  const typing = ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName) && document.activeElement.type !== "range";
+  const mod = e.metaKey || e.ctrlKey;
+  if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+  if (typing) return;
+  if (mod && e.key.toLowerCase() === "d") { e.preventDefault(); duplicate(); return; }
+  if ((e.key === "Backspace" || e.key === "Delete") && sel >= 0) { e.preventDefault(); removeSel(); return; }
+  const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+  if (arrows[e.key] && sel >= 0) {
+    e.preventDefault();
+    const step = e.shiftKey ? 10 : 1, it = state.items[sel];
+    it.x += arrows[e.key][0] * step; it.y += arrows[e.key][1] * step;
+    render(); renderPropsValues(); clearTimeout(wheelTimer); wheelTimer = setTimeout(commit, 300);
+  }
+});
+
+// ------------------------------------------------------------------ 저장 · 내보내기
+function download(blob, name) {
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+function exportSvgString(scale = 1) {
+  const P = PAPERS[state.paper];
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${P.w * scale}" height="${P.h * scale}" viewBox="0 0 ${P.w} ${P.h}">` +
+    svgMarkup({ forExport: true, withBg: $("exportBg").checked, bgColor: $("exportBgColor").value }) + "</svg>";
+}
+function updateExportInfo() {
+  const P = PAPERS[state.paper];
+  $("exportInfo").textContent = `PNG ${P.w * EXPORT_SCALE}×${P.h * EXPORT_SCALE}px · ${$("exportBg").checked ? "배경 포함" : "투명 배경"}`;
+}
+$("exportPng").onclick = () => {
+  const P = PAPERS[state.paper], img = new Image();
+  img.onload = () => {
+    const c = document.createElement("canvas"); c.width = P.w * EXPORT_SCALE; c.height = P.h * EXPORT_SCALE;
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    c.toBlob(b => download(b, ($("fileName").value || "wireframe") + ".png"), "image/png");
+  };
+  img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(exportSvgString(EXPORT_SCALE));
+};
+$("exportSvg").onclick = () => download(new Blob([exportSvgString(1)], { type: "image/svg+xml" }), ($("fileName").value || "wireframe") + ".svg");
+$("saveJson").onclick = () => download(new Blob([JSON.stringify(state, null, 1)], { type: "application/json" }), ($("fileName").value || "wireframe") + ".json");
+$("loadJsonBtn").onclick = () => $("loadJson").click();
+$("loadJson").onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  f.text().then(t => {
+    try {
+      const d = JSON.parse(t); if (!d.items || !PAPERS[d.paper]) throw new Error("형식 오류");
+      state = { paper: d.paper, items: d.items, ink: d.ink || 0 }; sel = -1; $("fileName").value = f.name.replace(/\.json$/i, ""); syncAll(); commit();
+    } catch (err) { alert("JSON을 읽지 못했습니다: " + err.message); }
+  });
+  e.target.value = "";
+};
+
+// ------------------------------------------------------------------ 초기화
+for (const [k, v] of Object.entries(SHAPES)) {
+  const b = document.createElement("button"); b.textContent = v[0]; b.onclick = () => addShape(k); $("addBtns").appendChild(b);
+}
+(window.PRESETS || []).forEach((p, i) => { const o = document.createElement("option"); o.value = i; o.textContent = p.name; $("presetSel").appendChild(o); });
+$("presetSel").onchange = e => {
+  if (e.target.value === "") return;
+  const p = window.PRESETS[+e.target.value];
+  state = JSON.parse(JSON.stringify({ paper: p.paper, items: p.items, ink: state.ink || 0 })); sel = -1;
+  $("fileName").value = p.name.split(" ").pop(); syncAll(); commit(); e.target.value = "";
+};
+$("paper").onchange = e => { state.paper = e.target.value; syncAll(); commit(); };
+["previewBg", "guide", "glow"].forEach(id => $(id).addEventListener("change", render));
+$("exportBg").onchange = updateExportInfo;
+[$("ink"), $("inkNum")].forEach(inp => {
+  inp.addEventListener("input", () => {
+    const v = Math.max(0, Math.min(100, Math.round(+inp.value || 0)));
+    state.ink = v; (inp.id === "ink" ? $("inkNum") : $("ink")).value = v; render();
+  });
+  inp.addEventListener("change", commit);
+});
+$("randomBtn").onclick = randomLayout;
+$("clearBtn").onclick = () => { if (state.items.length && confirm("모든 도형을 지울까요? (⌘Z로 되돌릴 수 있어요)")) { state.items = []; sel = -1; syncAll(); commit(); } };
+
+try { const saved = JSON.parse(localStorage.getItem("wireframe-editor")); if (saved && saved.items && PAPERS[saved.paper]) state = saved; } catch (e) {}
+if (!state.items.length && window.PRESETS && window.PRESETS.length) {
+  const p = window.PRESETS.find(p => p.name.endsWith("a4_05")) || window.PRESETS[0];
+  state = JSON.parse(JSON.stringify({ paper: p.paper, items: p.items }));
+}
+lastSaved = snapshot();
+syncAll();
+</script>
+</body>
+</html>
